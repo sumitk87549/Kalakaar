@@ -757,6 +757,11 @@
         "label": "Phone",
         "body": "Call the studio to discuss your project directly.",
         "cta": "Call the studio"
+      },
+      "social": {
+        "label": "Social profiles",
+        "title": "Find Anurag online",
+        "body": "Studio and architect profiles across the web."
       }
     },
     "location": {

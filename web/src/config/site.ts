@@ -39,16 +39,20 @@ export const siteConfig = {
   },
   // Verified official profiles — organization (studio) and founder.
   // Single source of truth for footer/studio links and JSON-LD sameAs.
+  // `handle` is the verified public identifier shown next to each profile;
+  // it is display text only — `href` remains the destination.
   social: {
     organization: [
       {
         key: "houzz",
         label: "Houzz",
+        handle: "Kalakaar Design Studios",
         href: "https://www.houzz.in/pro/anurag-aman/kalakaar-design-studios",
       },
       {
         key: "instagram",
         label: "Instagram",
+        handle: "@studiokalakaar",
         href: "https://www.instagram.com/studiokalakaar/",
       },
     ],
@@ -56,16 +60,19 @@ export const siteConfig = {
       {
         key: "linkedin",
         label: "LinkedIn",
+        handle: "Ar. Anurag Aman",
         href: "https://www.linkedin.com/in/ar-anurag-aman-b85a05137",
       },
       {
         key: "x",
         label: "X",
+        handle: "@AnuragAman007",
         href: "https://x.com/AnuragAman007",
       },
       {
         key: "facebook",
         label: "Facebook",
+        handle: "anuragaman.shah",
         href: "https://www.facebook.com/anuragaman.shah/",
       },
     ],
@@ -75,3 +82,20 @@ export const siteConfig = {
       process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1",
   },
 } as const;
+
+/**
+ * All five official profiles in display order (Facebook, Instagram, X,
+ * LinkedIn, Houzz), derived from siteConfig.social so pages cannot drift
+ * from the footer's destinations. Used by the Studio and Contact pages.
+ */
+const allSocial = [
+  ...siteConfig.social.organization,
+  ...siteConfig.social.founder,
+];
+export const socialProfiles = (
+  ["facebook", "instagram", "x", "linkedin", "houzz"] as const
+).map((key) => {
+  const profile = allSocial.find((entry) => entry.key === key);
+  if (!profile) throw new Error(`Missing social profile: ${key}`);
+  return profile;
+});

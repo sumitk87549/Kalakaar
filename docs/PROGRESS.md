@@ -3040,3 +3040,12 @@ Re-verified the shipped shell (no code changes required):
   while closing. Verified: blur 12.5→6.7→0.5px mid-drag, restores
   12.5px on cancelled drag; pinch/dbltap/pan/dismiss/×/Esc regressions
   all pass at 390x844.
+- **Social profiles on Studio + Contact:** `siteConfig.social` entries
+  gained a verified `handle` (display text only); new exported
+  `socialProfiles` derives all five (Facebook, Instagram, X, LinkedIn,
+  Houzz) in display order from the same config — footer unchanged.
+  New `SocialProfileLinks` component in `social-links.tsx` reuses the
+  footer icon map (icon + platform + handle, new-tab links). Studio
+  "Professional profiles" now lists all five; Contact channels gained
+  a "Social profiles" row directly after the phone row (order:
+  channels → social → location).

@@ -1,3 +1,5 @@
+import { socialProfiles } from "@/config/site";
+
 /**
  * Compact row of official profile links. All links are external, so they
  * open in a new tab with noopener noreferrer and an accessible label.
@@ -108,6 +110,69 @@ export function SocialIconLinks({
                 <title>{icon.title}</title>
                 <path d={icon.path} />
               </svg>
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * Profile list with the same brand icons as the footer, plus the platform
+ * name and verified handle — used on the Studio and Contact pages.
+ * Entries come from `socialProfiles` in site config so all pages share
+ * one source of truth.
+ */
+export function SocialProfileLinks({
+  links = socialProfiles,
+  tone = "light",
+  className = "",
+}: {
+  links?: readonly {
+    key: string;
+    label: string;
+    handle: string;
+    href: string;
+  }[];
+  tone?: "light" | "inverse";
+  className?: string;
+}) {
+  const linkClass =
+    tone === "inverse"
+      ? "text-inverse-foreground/80 transition-colors hover:text-inverse-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-inverse-foreground!"
+      : "text-charcoal/70 transition-colors hover:text-charcoal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-charcoal!";
+
+  return (
+    <ul className={`flex flex-wrap gap-x-7 gap-y-1 ${className}`}>
+      {links.map((link) => {
+        const icon = socialIcons[link.key];
+        if (!icon) return null;
+        return (
+          <li key={link.key}>
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`${link.label} — ${link.handle} — opens in new tab`}
+              className={`inline-flex items-center gap-2 py-1.5 text-sm ${linkClass}`}
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                aria-hidden="true"
+                className="h-4 w-4 shrink-0"
+              >
+                <title>{icon.title}</title>
+                <path d={icon.path} />
+              </svg>
+              <span>
+                <span className="font-medium">{link.label}</span>
+                <span aria-hidden="true" className="mx-1.5 text-charcoal/40">
+                  ·
+                </span>
+                {link.handle}
+              </span>
             </a>
           </li>
         );

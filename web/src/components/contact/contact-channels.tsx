@@ -3,6 +3,7 @@ import { siteConfig } from "@/config/site";
 import { Container } from "@/components/ui/container";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { WhatsAppButton } from "@/components/whatsapp-button";
+import { SocialProfileLinks } from "@/components/social-links";
 import { buttonClasses } from "@/components/ui/button-classes";
 
 /**
@@ -106,6 +107,28 @@ export async function ContactChannels() {
               >
                 {t("phone.cta")}
               </a>
+            </div>
+          </li>
+
+          {/* Social profiles — same verified links as the footer */}
+          <li
+            data-reveal
+            data-reveal-delay="3"
+            className="grid gap-5 border-b border-charcoal/15 py-10 md:grid-cols-12 md:items-center md:gap-10 md:py-12"
+          >
+            <div className="md:col-span-7">
+              <p className="text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-charcoal/50">
+                {t("social.label")}
+              </p>
+              <h3 className="mt-3 font-display text-3xl font-medium leading-snug text-charcoal md:text-4xl">
+                {t("social.title")}
+              </h3>
+              <p className="mt-3 max-w-lg text-base leading-relaxed text-charcoal/70">
+                {t("social.body")}
+              </p>
+            </div>
+            <div className="md:col-span-4 md:col-start-9">
+              <SocialProfileLinks />
             </div>
           </li>
         </ul>

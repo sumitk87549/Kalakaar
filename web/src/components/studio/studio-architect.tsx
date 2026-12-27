@@ -5,7 +5,7 @@ import { Container } from "@/components/ui/container";
 import { MediaFigure } from "@/components/media-figure";
 import { ZoomableFigure } from "@/components/image-viewer/zoomable-figure";
 import type { ViewerItem } from "@/components/image-viewer/image-viewer-dialog";
-import { SocialLinks } from "@/components/social-links";
+import { SocialProfileLinks } from "@/components/social-links";
 
 /**
  * The Architect — portrait plus only client-verified facts
@@ -89,10 +89,7 @@ export async function StudioArchitect() {
               <p className="text-[0.65rem] font-semibold uppercase tracking-[0.22em] text-charcoal/50">
                 {t("profiles")}
               </p>
-              <SocialLinks
-                links={siteConfig.social.founder}
-                className="mt-3"
-              />
+              <SocialProfileLinks className="mt-3" />
             </nav>
 
             <div className="mt-10 max-w-xl border-l-2 border-terracotta/60 pl-5">
