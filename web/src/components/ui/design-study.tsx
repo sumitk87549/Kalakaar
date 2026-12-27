@@ -112,11 +112,24 @@ export function DesignStudy({
       if (!raf) raf = requestAnimationFrame(update);
     };
 
+    // The study usually sits inside the project card's link. On desktop,
+    // mouse-dragging the divider makes the browser start a native link
+    // drag, which releases pointer capture and freezes the wipe. Cancel
+    // the drag so pointer events keep flowing for the comparison.
+    const onDragStart = (event: DragEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.contains(frame)) {
+        event.preventDefault();
+      }
+    };
+    document.addEventListener("dragstart", onDragStart, true);
+
     update();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll, { passive: true });
     return () => {
       cancelAnimationFrame(readyRaf);
+      document.removeEventListener("dragstart", onDragStart, true);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
       if (raf) cancelAnimationFrame(raf);
@@ -188,6 +201,7 @@ export function DesignStudy({
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
         onClickCapture={onClickCapture}
       >
         {/* Base layer — fully rendered beneath the wipe; visible on
