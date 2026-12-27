@@ -1,10 +1,11 @@
 import { getTranslations } from "next-intl/server";
 import { media } from "@/content/media";
 import type { ProjectDefinition } from "@/content/projects";
+import type { ViewerItem } from "@/components/image-viewer/image-viewer-dialog";
+import { ZoomableFigure } from "@/components/image-viewer/zoomable-figure";
 import { Container } from "@/components/ui/container";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { MediaFigure } from "@/components/media-figure";
-import { DrawingLightbox } from "./drawing-lightbox";
 
 /** Architectural drawings — floor plans, elevations, sections, site plans. */
 export async function ProjectDrawings({
@@ -27,6 +28,16 @@ export async function ProjectDrawings({
       ? "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 47vw"
       : "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 31vw";
 
+  const viewerItems: ViewerItem[] = project.drawings.map((key) => {
+    const item = media[key];
+    return {
+      src: item.src,
+      alt: tMedia(item.altKey),
+      caption: tLabels(item.visualClass ?? "drawing"),
+      aspect: item.aspect,
+    };
+  });
+
   return (
     <section aria-labelledby="drawings-heading" className="section-glass-scrim bg-paper py-12 md:py-16">
       <Container>
@@ -47,11 +58,10 @@ export async function ProjectDrawings({
                 data-reveal
                 data-reveal-delay={String((i % 4) + 1)}
               >
-                <DrawingLightbox
-                  src={item.src}
-                  alt={alt}
+                <ZoomableFigure
+                  items={viewerItems}
+                  index={i}
                   label={t("viewDrawing")}
-                  closeLabel={t("closeDrawing")}
                 >
                   <MediaFigure
                     media={item}
@@ -61,7 +71,7 @@ export async function ProjectDrawings({
                     fit="natural"
                     caption={tLabels(item.visualClass ?? "drawing")}
                   />
-                </DrawingLightbox>
+                </ZoomableFigure>
               </li>
             );
           })}

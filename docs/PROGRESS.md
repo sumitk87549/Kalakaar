@@ -2948,3 +2948,41 @@ Re-verified the shipped shell (no code changes required):
   generic home title/description; no AI-crawler groups in robots.txt
   (all crawlers currently allowed — verified via UA probes, all 200).
 - SSR HTML verified rich; www→apex 301 works; NAP consistent.
+
+### Shared image viewer + project-management audit (2026-12-27, not deployed, not committed)
+
+- **Task 1 — zoom viewer:** new shared `ImageViewerProvider` +
+  `<dialog>` viewer (`web/src/components/image-viewer/`) mounted in the
+  locale layout; `ZoomableFigure` opt-in wrapper (click/Enter/Space to
+  open, desktop hover magnifier lens). Mobile: double-tap 2x, pinch
+  1-3x (resolution-capped), one-finger pan when zoomed, deliberate
+  >90px vertical swipe dismisses at fit only; × button always present,
+  bottom-centre with safe-area padding. Desktop: wheel zoom at cursor,
+  drag pan, double-click toggle, arrows navigate within the section
+  group, Esc closes. Scroll locked via body-fixed pin, exact offset
+  restored; focus returns to trigger.
+- Coverage: homepage 6 Selected Work side images + 4 Approach images;
+  /studio all 16 content images; project pages all Exterior/Interior/
+  Work-on-Site gallery images + drawings (Meera 19, Mithila 18,
+  Aranya 8 triggers). Excluded and verified non-interactive: heroes,
+  homepage + case-study split sliders, study pairs, maps, logos.
+  Old `drawing-lightbox.tsx` deleted — drawings now use the shared
+  viewer grouped per project.
+- **Meera Work-on-Site fix:** masonry layout + `portraitClass()` width
+  constraints keep near-1:2 portraits (site-03/04/08/09) as balanced
+  plates instead of full-height strips; order/captions unchanged.
+- Bugs found in testing: `<dialog>` computed 0 width under
+  `inset-0` alone (added `w-screen`); `setPointerCapture` wrapped in
+  try/catch for synthetic/stale pointers.
+- Verified: typecheck/lint clean, 39/39 node tests, `next build`
+  clean; Playwright at 360x800/390x844/430x932/1024x768/1366x768/
+  1440x900 + dark scheme — open/close, double-tap, pinch, pan,
+  swipe-dismiss, wheel, dbl-click, arrows, scroll restore all pass.
+  Physical iOS/Android devices NOT tested — emulation only.
+- **Task 2 — audit (read-only):** full data flow mapped
+  (content/*.ts + media manifest + en.json → static generation).
+  Finding: Django `Project`/`MediaAsset` models + public `/projects/`
+  API + admin already exist but the frontend never calls them
+  (`fetchProjects` unused) and the models lack per-section galleries,
+  study pairs and ordering. Recommendation: git-based CMS (Sveltia)
+  over structured content files — details in session report.

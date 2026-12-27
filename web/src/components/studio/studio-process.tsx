@@ -4,6 +4,9 @@ import { media } from "@/content/media";
 import { Container } from "@/components/ui/container";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { MediaFigure } from "@/components/media-figure";
+import { ZoomableFigure } from "@/components/image-viewer/zoomable-figure";
+import type { ViewerItem } from "@/components/image-viewer/image-viewer-dialog";
+import type { MediaItem } from "@/content/media";
 
 /**
  * From idea to space — the studio's working sequence as an editorial
@@ -13,6 +16,36 @@ import { MediaFigure } from "@/components/media-figure";
 export async function StudioProcess() {
   const t = await getTranslations("studio.process");
   const tMedia = await getTranslations("home.media");
+
+  // Viewer group for the whole process section, in render order —
+  // the execution stage contributes its three-image collage.
+  const processEntries: { media: MediaItem; caption?: string }[] = [];
+  for (const stage of studioStages) {
+    if (stage.key === "execution") {
+      processEntries.push(
+        {
+          media: media.studioCoordination,
+          caption: t(`stageCaptions.${stage.key}`),
+        },
+        { media: media.studioSiteDiscussion },
+        { media: media.studioSiteRoof },
+      );
+    } else if (stage.image) {
+      processEntries.push({
+        media: media[stage.image],
+        caption: t(`stageCaptions.${stage.key}`),
+      });
+    }
+  }
+  const viewerItems: ViewerItem[] = processEntries.map((entry) => ({
+    src: entry.media.src,
+    alt: tMedia(entry.media.altKey),
+    caption: entry.caption,
+    aspect: entry.media.aspect,
+  }));
+  const viewerIndex = new Map(
+    processEntries.map((entry, i) => [entry.media.src, i]),
+  );
 
   return (
     <section
@@ -83,50 +116,72 @@ export async function StudioProcess() {
                         newer site photographs stack in a narrow column
                         on the right at natural aspect. */}
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.41fr)] sm:gap-5">
-                      <MediaFigure
-                        media={figure}
-                        alt={tMedia(figure.altKey)}
-                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 90vw, 30vw"
-                        imgClassName="w-full border border-charcoal/15"
-                        fit="natural"
-                        caption={t(`stageCaptions.${stage.key}`)}
+                      <ZoomableFigure
+                        items={viewerItems}
+                        index={viewerIndex.get(figure.src) ?? 0}
                         className="col-span-2 sm:col-span-1 sm:row-span-2"
-                      />
-                      <MediaFigure
-                        media={media.studioSiteDiscussion}
-                        alt={tMedia(media.studioSiteDiscussion.altKey)}
-                        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 45vw, 16vw"
-                        imgClassName="w-full border border-charcoal/15"
-                        fit="natural"
+                      >
+                        <MediaFigure
+                          media={figure}
+                          alt={tMedia(figure.altKey)}
+                          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 90vw, 30vw"
+                          imgClassName="w-full border border-charcoal/15"
+                          fit="natural"
+                          caption={t(`stageCaptions.${stage.key}`)}
+                        />
+                      </ZoomableFigure>
+                      <ZoomableFigure
+                        items={viewerItems}
+                        index={viewerIndex.get(media.studioSiteDiscussion.src) ?? 0}
                         className="min-h-0"
-                      />
-                      <MediaFigure
-                        media={media.studioSiteRoof}
-                        alt={tMedia(media.studioSiteRoof.altKey)}
-                        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 45vw, 16vw"
-                        imgClassName="w-full border border-charcoal/15"
-                        fit="natural"
+                      >
+                        <MediaFigure
+                          media={media.studioSiteDiscussion}
+                          alt={tMedia(media.studioSiteDiscussion.altKey)}
+                          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 45vw, 16vw"
+                          imgClassName="w-full border border-charcoal/15"
+                          fit="natural"
+                        />
+                      </ZoomableFigure>
+                      <ZoomableFigure
+                        items={viewerItems}
+                        index={viewerIndex.get(media.studioSiteRoof.src) ?? 0}
                         className="min-h-0"
-                      />
+                      >
+                        <MediaFigure
+                          media={media.studioSiteRoof}
+                          alt={tMedia(media.studioSiteRoof.altKey)}
+                          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 45vw, 16vw"
+                          imgClassName="w-full border border-charcoal/15"
+                          fit="natural"
+                        />
+                      </ZoomableFigure>
                     </div>
                   </div>
                 ) : (
                   figure && (
                     <div className={imgSpan}>
-                      <MediaFigure
-                        media={figure}
-                        alt={tMedia(figure.altKey)}
-                        sizes={
-                          portrait
-                            ? "(max-width: 1024px) 80vw, 30vw"
-                            : "(max-width: 1024px) 100vw, 45vw"
-                        }
-                        imgClassName={`border border-charcoal/15 ${
-                          figure.mediaKind === "drawing" ? "bg-surface-elevated" : ""
-                        } ${framed}`}
-                        fit="natural"
-                        caption={t(`stageCaptions.${stage.key}`)}
-                      />
+                      <ZoomableFigure
+                        items={viewerItems}
+                        index={viewerIndex.get(figure.src) ?? 0}
+                      >
+                        <MediaFigure
+                          media={figure}
+                          alt={tMedia(figure.altKey)}
+                          sizes={
+                            portrait
+                              ? "(max-width: 1024px) 80vw, 30vw"
+                              : "(max-width: 1024px) 100vw, 45vw"
+                          }
+                          imgClassName={`border border-charcoal/15 ${
+                            figure.mediaKind === "drawing"
+                              ? "bg-surface-elevated"
+                              : ""
+                          } ${framed}`}
+                          fit="natural"
+                          caption={t(`stageCaptions.${stage.key}`)}
+                        />
+                      </ZoomableFigure>
                     </div>
                   )
                 )}

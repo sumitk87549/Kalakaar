@@ -2,6 +2,8 @@ import { getTranslations } from "next-intl/server";
 import { media } from "@/content/media";
 import { Container } from "@/components/ui/container";
 import { MediaFigure } from "@/components/media-figure";
+import { ZoomableFigure } from "@/components/image-viewer/zoomable-figure";
+import type { ViewerItem } from "@/components/image-viewer/image-viewer-dialog";
 
 /**
  * Design approach — the "dramatic" charcoal chapter. A typography-led
@@ -62,27 +64,39 @@ export async function Approach() {
               +
             </span>
             <div className="grid grid-cols-2 gap-4 sm:gap-6">
-              {(
-                [
+              {(() => {
+                const siteImages = [
                   media.mithilaSiteInt3,
                   media.meeraSite7,
                   media.mithilaSiteExt2,
                   media.meeraSite1,
-                ] as const
-              ).map((siteMedia, i) => (
-                <MediaFigure
-                  key={siteMedia.src}
-                  media={siteMedia}
-                  alt={tMedia(siteMedia.altKey)}
-                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 45vw, 26vw"
-                  imgClassName="aspect-[4/3] w-full border border-inverse-foreground/15"
-                  fit="cover"
-                  caption={tMedia("siteCaption")}
-                  dark
-                  maskReveal
-                  maskRevealDelay={i + 1}
-                />
-              ))}
+                ] as const;
+                const viewerItems: ViewerItem[] = siteImages.map((m) => ({
+                  src: m.src,
+                  alt: tMedia(m.altKey),
+                  caption: tMedia("siteCaption"),
+                  aspect: m.aspect,
+                }));
+                return siteImages.map((siteMedia, i) => (
+                  <ZoomableFigure
+                    key={siteMedia.src}
+                    items={viewerItems}
+                    index={i}
+                  >
+                    <MediaFigure
+                      media={siteMedia}
+                      alt={tMedia(siteMedia.altKey)}
+                      sizes="(max-width: 640px) 50vw, (max-width: 1024px) 45vw, 26vw"
+                      imgClassName="aspect-[4/3] w-full border border-inverse-foreground/15"
+                      fit="cover"
+                      caption={tMedia("siteCaption")}
+                      dark
+                      maskReveal
+                      maskRevealDelay={i + 1}
+                    />
+                  </ZoomableFigure>
+                ));
+              })()}
             </div>
           </div>
         </div>

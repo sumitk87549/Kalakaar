@@ -3,6 +3,8 @@ import { executionExamples } from "@/content/studio";
 import { Container } from "@/components/ui/container";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { MediaFigure } from "@/components/media-figure";
+import { ZoomableFigure } from "@/components/image-viewer/zoomable-figure";
+import type { ViewerItem } from "@/components/image-viewer/image-viewer-dialog";
 
 /**
  * Design and execution — charcoal band showing one example of each
@@ -13,6 +15,13 @@ import { MediaFigure } from "@/components/media-figure";
 export async function StudioExecution() {
   const t = await getTranslations("studio.execution");
   const tMedia = await getTranslations("home.media");
+
+  const viewerItems: ViewerItem[] = executionExamples.map((item) => ({
+    src: item.media.src,
+    alt: tMedia(item.media.altKey),
+    caption: t(`captions.${item.key}`),
+    aspect: item.media.aspect,
+  }));
 
   return (
     <section
@@ -71,17 +80,19 @@ export async function StudioExecution() {
                   data-reveal
                   data-reveal-delay={String((i % 4) + 1)}
                 >
-                  <MediaFigure
-                    media={item.media}
-                    alt={tMedia(item.media.altKey)}
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 26vw"
-                    imgClassName={`aspect-[4/3] w-full ${
-                      isDrawing ? "bg-surface-elevated" : ""
-                    }`}
-                    fit={isDrawing ? "contain" : "cover"}
-                    caption={t(`captions.${item.key}`)}
-                    dark
-                  />
+                  <ZoomableFigure items={viewerItems} index={i}>
+                    <MediaFigure
+                      media={item.media}
+                      alt={tMedia(item.media.altKey)}
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 26vw"
+                      imgClassName={`aspect-[4/3] w-full ${
+                        isDrawing ? "bg-surface-elevated" : ""
+                      }`}
+                      fit={isDrawing ? "contain" : "cover"}
+                      caption={t(`captions.${item.key}`)}
+                      dark
+                    />
+                  </ZoomableFigure>
                 </li>
               );
             })}

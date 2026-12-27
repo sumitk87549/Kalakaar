@@ -46,7 +46,7 @@
       "description": "Kalakaar Design Studios is an architecture and interior design studio in Darbhanga, Bihar, working on new homes, renovations and commercial spaces across India."
     },
     "hero": {
-      "eyebrow": "Your architecture & interior design studio",
+      "eyebrow": "Architecture & Interior Design Studio",
       "heading": "What could<br></br>*YOur spaCE*<br></br>become...!!!",
       "subheading": "Planning a new home, giving a space you already have a new life, or designing a place for your business? Tell us your dream — we'll help you find what fits.",
       "ctaProjects": "Explore Our Work",
@@ -910,5 +910,13 @@
       ],
       "materials": "Terracotta tiles, textured off-white plaster, natural stone, glass, mild steel and aluminium sections, wood-finish details and landscaping."
     }
+  },
+  "viewer": {
+    "label": "Image viewer",
+    "openImage": "View image",
+    "close": "Close",
+    "previous": "Previous image",
+    "next": "Next image",
+    "unavailable": "This image could not be loaded."
   }
 }

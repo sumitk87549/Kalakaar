@@ -3,6 +3,8 @@ import { siteConfig } from "@/config/site";
 import { media } from "@/content/media";
 import { Container } from "@/components/ui/container";
 import { MediaFigure } from "@/components/media-figure";
+import { ZoomableFigure } from "@/components/image-viewer/zoomable-figure";
+import type { ViewerItem } from "@/components/image-viewer/image-viewer-dialog";
 
 /**
  * Studio introduction — editorial opening for /studio. The figure
@@ -59,26 +61,41 @@ export async function StudioHero() {
 
         <div className="lg:col-span-7">
           <div className="flex flex-col gap-5 sm:gap-6 lg:gap-7">
-            {introImages.map((img, i) => (
-              <div
-                key={img.src}
-                className={
-                  i === 1
-                    ? "w-full sm:ml-auto sm:w-[66%]"
-                    : "w-full sm:w-[66%]"
-                }
-              >
-                <MediaFigure
-                  media={img}
-                  alt={tMedia(img.altKey)}
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                  imageReveal={i === 0}
-                  imgClassName="w-full"
-                  fit="natural"
-                  caption={i === introImages.length - 1 ? t("imageCaption") : undefined}
-                />
-              </div>
-            ))}
+            {(() => {
+              const viewerItems: ViewerItem[] = introImages.map((img, i) => ({
+                src: img.src,
+                alt: tMedia(img.altKey),
+                caption:
+                  i === introImages.length - 1 ? t("imageCaption") : undefined,
+                aspect: img.aspect,
+              }));
+              return introImages.map((img, i) => (
+                <div
+                  key={img.src}
+                  className={
+                    i === 1
+                      ? "w-full sm:ml-auto sm:w-[66%]"
+                      : "w-full sm:w-[66%]"
+                  }
+                >
+                  <ZoomableFigure items={viewerItems} index={i}>
+                    <MediaFigure
+                      media={img}
+                      alt={tMedia(img.altKey)}
+                      sizes="(max-width: 1024px) 100vw, 50vw"
+                      imageReveal={i === 0}
+                      imgClassName="w-full"
+                      fit="natural"
+                      caption={
+                        i === introImages.length - 1
+                          ? t("imageCaption")
+                          : undefined
+                      }
+                    />
+                  </ZoomableFigure>
+                </div>
+              ));
+            })()}
           </div>
         </div>
       </Container>

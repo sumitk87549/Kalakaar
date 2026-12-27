@@ -10,6 +10,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { RevealObserver } from "@/components/reveal-observer";
 import { ScrollBackground } from "@/components/scroll-background";
 import { ThemeProvider } from "@/components/theme-provider";
+import { ImageViewerProvider } from "@/components/image-viewer/image-viewer-context";
 import { THEME_OVERRIDE_STYLE_ID, THEME_STORAGE_KEY } from "@/lib/theme";
 import { organizationJsonLd } from "@/lib/structured-data";
 import { siteOpenGraph, siteTwitter } from "@/lib/seo";
@@ -145,11 +146,13 @@ export default async function LocaleLayout({
       <body className="flex min-h-full flex-col bg-background font-sans text-foreground">
         <ThemeProvider>
           <NextIntlClientProvider>
+            <ImageViewerProvider>
             <ScrollBackground />
             <RevealObserver />
             <SiteHeader />
             <main className="flex-1">{children}</main>
             <SiteFooter />
+            </ImageViewerProvider>
           </NextIntlClientProvider>
         </ThemeProvider>
       </body>

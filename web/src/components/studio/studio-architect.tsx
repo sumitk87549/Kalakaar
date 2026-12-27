@@ -3,6 +3,8 @@ import { siteConfig } from "@/config/site";
 import { media } from "@/content/media";
 import { Container } from "@/components/ui/container";
 import { MediaFigure } from "@/components/media-figure";
+import { ZoomableFigure } from "@/components/image-viewer/zoomable-figure";
+import type { ViewerItem } from "@/components/image-viewer/image-viewer-dialog";
 import { SocialLinks } from "@/components/social-links";
 
 /**
@@ -22,15 +24,28 @@ export async function StudioArchitect() {
       <Container>
         <div className="grid gap-14 lg:grid-cols-12 lg:gap-20">
           <div data-reveal className="lg:col-span-4">
-            <MediaFigure
-              media={media.architectPortrait}
-              alt={tMedia(media.architectPortrait.altKey)}
-              sizes="(max-width: 1024px) 100vw, 33vw"
-              imgClassName="aspect-[4/5] w-full border border-charcoal/15"
-              objectPosition="center 25%"
-              caption={t("imageCaption")}
-              imageReveal
-            />
+            <ZoomableFigure
+              items={
+                [
+                  {
+                    src: media.architectPortrait.src,
+                    alt: tMedia(media.architectPortrait.altKey),
+                    caption: t("imageCaption"),
+                    aspect: media.architectPortrait.aspect,
+                  },
+                ] satisfies ViewerItem[]
+              }
+            >
+              <MediaFigure
+                media={media.architectPortrait}
+                alt={tMedia(media.architectPortrait.altKey)}
+                sizes="(max-width: 1024px) 100vw, 33vw"
+                imgClassName="aspect-[4/5] w-full border border-charcoal/15"
+                objectPosition="center 25%"
+                caption={t("imageCaption")}
+                imageReveal
+              />
+            </ZoomableFigure>
           </div>
 
           <div

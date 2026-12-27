@@ -7,6 +7,7 @@ import { Container } from "@/components/ui/container";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { MediaFigure } from "@/components/media-figure";
 import { DesignStudy } from "@/components/ui/design-study";
+import { ZoomableFigure } from "@/components/image-viewer/zoomable-figure";
 
 interface ProjectEntry {
   id: (typeof projectIds)[number];
@@ -167,23 +168,34 @@ export async function SelectedWork() {
                         metaLeft ? "" : "sm:order-first"
                       }`}
                     >
-                      {[project.secondary, project.secondaryExtra].map(
-                        (accent, accentIndex) => (
-                          <MediaFigure
+                      {(() => {
+                        const sideItems = [project.secondary, project.secondaryExtra];
+                        const viewerItems = sideItems.map((m) => ({
+                          src: m.src,
+                          alt: tMedia(m.altKey),
+                          aspect: m.aspect,
+                        }));
+                        return sideItems.map((accent, accentIndex) => (
+                          <ZoomableFigure
                             key={accent.src}
-                            media={accent}
-                            alt={tMedia(accent.altKey)}
-                            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 30vw, 24vw"
-                            imgClassName="aspect-[4/3] w-full border border-border sm:aspect-auto sm:h-full"
-                            fit="cover"
-                            imageReveal
-                            imageRevealDelay={accentIndex + 2}
-                            hoverScale
-                            showBadge={false}
-                            className="min-h-0"
-                          />
-                        )
-                      )}
+                            items={viewerItems}
+                            index={accentIndex}
+                          >
+                            <MediaFigure
+                              media={accent}
+                              alt={tMedia(accent.altKey)}
+                              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 30vw, 24vw"
+                              imgClassName="aspect-[4/3] w-full border border-border sm:aspect-auto sm:h-full"
+                              fit="cover"
+                              imageReveal
+                              imageRevealDelay={accentIndex + 2}
+                              hoverScale
+                              showBadge={false}
+                              className="h-full min-h-0"
+                            />
+                          </ZoomableFigure>
+                        ));
+                      })()}
                     </div>
                   </div>
 

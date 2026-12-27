@@ -1,5 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import type { ProjectGalleryItem } from "@/content/projects";
+import type { ViewerItem } from "@/components/image-viewer/image-viewer-dialog";
+import { ZoomableFigure } from "@/components/image-viewer/zoomable-figure";
 import { Container } from "@/components/ui/container";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { MediaFigure } from "@/components/media-figure";
@@ -22,14 +24,27 @@ function itemSizes(span: string, masonry = false): string {
 }
 
 /**
+ * Width constraint for portrait documentation photos so they read as
+ * intentional plates instead of dominating the page as extreme
+ * vertical strips. Nothing is cropped — the frame always matches the
+ * source's natural aspect ratio.
+ *
+ * In the grid layout a single rule applies at every breakpoint. In the
+ * masonry layout the column is narrower, so extreme portraits
+ * (aspect < 0.6, e.g. the near-1:2 site-03 frame) are constrained
+ * harder to keep the column rhythm balanced.
+ */
+function portraitClass(aspect: number, masonry: boolean): string {
+  if (!masonry) return "mx-auto w-[80%] sm:w-[72%] lg:w-3/4";
+  if (aspect < 0.6) return "mx-auto w-[58%] sm:w-[52%] lg:w-1/2";
+  return "mx-auto w-[78%] sm:w-[68%] lg:w-2/3";
+}
+
+/**
  * Asymmetric editorial gallery used for the Exterior, Interior and Site
  * sections of a project page. Layout classes come from the content
- * layer; only sections with real assets are rendered.
- *
- * Portrait documentation photos (aspect < 0.85) are width-constrained
- * at every breakpoint so they read as intentional plates instead of
- * dominating the page as extreme vertical strips. Nothing is cropped —
- * the frame always matches the source's natural aspect ratio.
+ * layer; only sections with real assets are rendered. Every image opts
+ * into the shared image viewer, grouped per section.
  */
 export async function ProjectGallery({
   eyebrow,
@@ -51,6 +66,13 @@ export async function ProjectGallery({
   layout?: "grid" | "masonry";
 }) {
   const tMedia = await getTranslations("home.media");
+  const masonry = layout === "masonry";
+
+  const viewerItems: ViewerItem[] = items.map((item) => ({
+    src: item.media.src,
+    alt: tMedia(item.media.altKey),
+    aspect: item.media.aspect,
+  }));
 
   return (
     <section
@@ -68,7 +90,7 @@ export async function ProjectGallery({
         </div>
         <ul
           className={
-            layout === "masonry"
+            masonry
               ? "columns-1 gap-5 sm:columns-2 sm:gap-6 lg:columns-3 lg:gap-6"
               : "grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-6 lg:grid-cols-12 lg:gap-6"
           }
@@ -81,25 +103,25 @@ export async function ProjectGallery({
                 data-reveal
                 data-reveal-delay={String((i % 4) + 1)}
                 className={
-                  layout === "masonry"
+                  masonry
                     ? "mb-5 break-inside-avoid sm:mb-6"
                     : `${item.span} ${item.offset ?? ""}`
                 }
               >
-                <MediaFigure
-                  media={item.media}
-                  alt={tMedia(item.media.altKey)}
-                  sizes={itemSizes(item.span, layout === "masonry")}
-                  imgClassName="w-full"
-                  fit="natural"
-                  dark={dark}
-                  imageReveal={i === 0}
-                  className={
-                    portrait
-                      ? "mx-auto w-[80%] sm:w-[72%] lg:w-3/4"
-                      : undefined
-                  }
-                />
+                <ZoomableFigure items={viewerItems} index={i}>
+                  <MediaFigure
+                    media={item.media}
+                    alt={tMedia(item.media.altKey)}
+                    sizes={itemSizes(item.span, masonry)}
+                    imgClassName="w-full"
+                    fit="natural"
+                    dark={dark}
+                    imageReveal={i === 0}
+                    className={
+                      portrait ? portraitClass(item.media.aspect, masonry) : undefined
+                    }
+                  />
+                </ZoomableFigure>
               </li>
             );
           })}

@@ -4,6 +4,8 @@ import { media } from "@/content/media";
 import { Container } from "@/components/ui/container";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { MediaFigure } from "@/components/media-figure";
+import { ZoomableFigure } from "@/components/image-viewer/zoomable-figure";
+import type { ViewerItem } from "@/components/image-viewer/image-viewer-dialog";
 
 /**
  * Design philosophy — six themes drawn from the studio's published
@@ -12,6 +14,16 @@ import { MediaFigure } from "@/components/media-figure";
 export async function StudioPhilosophy() {
   const t = await getTranslations("studio.philosophy");
   const tMedia = await getTranslations("home.media");
+
+  const viewerItems: ViewerItem[] = philosophyFigures.map((fig) => {
+    const item = media[fig.media];
+    return {
+      src: item.src,
+      alt: tMedia(item.altKey),
+      caption: t(`figures.${fig.captionKey}`),
+      aspect: item.aspect,
+    };
+  });
 
   return (
     <section
@@ -68,19 +80,21 @@ export async function StudioPhilosophy() {
 
           <div data-reveal data-reveal-delay="1" className="relative lg:col-span-6">
             <div className="flex flex-col gap-8">
-              {philosophyFigures.map((fig) => {
+              {philosophyFigures.map((fig, i) => {
                 const item = media[fig.media];
                 return (
                   <div key={item.src}>
-                    <MediaFigure
-                      media={item}
-                      alt={tMedia(item.altKey)}
-                      sizes="(max-width: 1024px) 85vw, 40vw"
-                      imgClassName="w-full border border-charcoal/15 bg-surface-elevated lg:w-3/4"
-                      caption={t(`figures.${fig.captionKey}`)}
-                      fit="natural"
-                      objectPosition="center"
-                    />
+                    <ZoomableFigure items={viewerItems} index={i}>
+                      <MediaFigure
+                        media={item}
+                        alt={tMedia(item.altKey)}
+                        sizes="(max-width: 1024px) 85vw, 40vw"
+                        imgClassName="w-full border border-charcoal/15 bg-surface-elevated lg:w-3/4"
+                        caption={t(`figures.${fig.captionKey}`)}
+                        fit="natural"
+                        objectPosition="center"
+                      />
+                    </ZoomableFigure>
                   </div>
                 );
               })}
