@@ -91,6 +91,12 @@ export async function SiteFooter() {
                 ))}
               </a>
               <a
+                href={`tel:${siteConfig.contact.phone}`}
+                className="w-fit transition-colors hover:text-inverse-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center"
+              >
+                {siteConfig.contact.phoneDisplay}
+              </a>
+              <a
                 href={`mailto:${siteConfig.contact.email}`}
                 className="w-fit break-all transition-colors hover:text-inverse-foreground max-md:inline-flex max-md:min-h-11 max-md:items-center"
               >

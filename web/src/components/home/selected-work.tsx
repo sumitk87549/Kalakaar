@@ -77,6 +77,7 @@ export async function SelectedWork() {
   const t = await getTranslations("home.work");
   const tProjects = await getTranslations("projects");
   const tMedia = await getTranslations("home.media");
+  const tLabels = await getTranslations("home.labels");
 
   return (
     <section
@@ -135,9 +136,17 @@ export async function SelectedWork() {
                         sizes="(max-width: 640px) 100vw, (max-width: 1024px) 62vw, 55vw"
                         className="sm:w-[62%]"
                         compareLabel={
-                          project.id === "mithila"
+                          project.id === "mithila" || project.id === "meera"
                             ? undefined
                             : t("study.comparePhotos")
+                        }
+                        chipLabels={
+                          project.id === "meera"
+                            ? {
+                                base: tLabels("sitePhoto"),
+                                reveal: tLabels("archViz"),
+                              }
+                            : undefined
                         }
                       />
                     ) : (

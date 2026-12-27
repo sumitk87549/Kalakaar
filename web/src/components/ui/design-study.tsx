@@ -37,6 +37,7 @@ export function DesignStudy({
   sizes,
   className = "",
   compareLabel,
+  chipLabels,
 }: {
   base: MediaItem;
   reveal: MediaItem;
@@ -46,6 +47,8 @@ export function DesignStudy({
   className?: string;
   /** Slider aria-label; defaults to the Mithila render↔photo wording. */
   compareLabel?: string;
+  /** Optional chip text overrides, keyed by side (base = right, reveal = left). */
+  chipLabels?: { base?: string; reveal?: string };
 }) {
   const tLabels = useTranslations("home.labels");
   const tStudy = useTranslations("home.work.study");
@@ -55,8 +58,8 @@ export function DesignStudy({
     m.visualClass && m.visualClass !== "portrait"
       ? tLabels(m.visualClass as "archViz" | "intViz" | "projectPhoto" | "sitePhoto" | "drawing")
       : null;
-  const baseChip = chipFor(base);
-  const revealChip = chipFor(reveal);
+  const baseChip = chipLabels?.base ?? chipFor(base);
+  const revealChip = chipLabels?.reveal ?? chipFor(reveal);
   const frameRef = useRef<HTMLDivElement>(null);
   const gripRef = useRef<HTMLSpanElement>(null);
   const wipeRef = useRef(0.5);
