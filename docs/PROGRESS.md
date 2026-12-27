@@ -2986,3 +2986,31 @@ Re-verified the shipped shell (no code changes required):
   (`fetchProjects` unused) and the models lack per-section galleries,
   study pairs and ordering. Recommendation: git-based CMS (Sveltia)
   over structured content files — details in session report.
+- **Double-tap zoom fix:** root cause — recogniser measured
+  release-to-release tap timing against a 300ms window, but real
+  thumbs produce ~490ms gaps (verified via CDP Input.dispatchTouchEvent
+  timestamps). Reworked to detect the second tap at `pointerdown`,
+  measuring finger-off→finger-down with a 450ms window and 28px
+  position tolerance; tap-then-drag, multi-pointer, and pointercancel
+  all reset the pending tap. Logic extracted to pure
+  `image-viewer/double-tap.ts` with 5 new node tests (44/44 pass).
+  Verified on rebuilt bundle: double-tap → 2x, again → fit; pinch
+  in/out, pan-while-zoomed, swipe-down dismiss, close-button scroll
+  restore, desktop wheel/dbl-click/Esc all still pass.
+- **Viewer dismissal + zoom-aware ×:** backdrop tap/click outside the
+  image bounds now closes (geometric hit-test via `getBoundingClientRect`,
+  safe under pointer capture); image taps never close. Fit-scale dismiss
+  drag generalised from vertical-only to any direction (90px threshold,
+  only when the press started on the image — backdrop drags and
+  post-pinch finger lifts are excluded via `pan.onImage`/`fromPinch`).
+  × button moved into `ViewerStage` and its visibility derives directly
+  from `view.scale > 1.01` (hidden at fit, fades in when enlarged by
+  pinch/double-tap/wheel, hides again at fit). Focus on open moved to the
+  dialog element since × is hidden at fit; removed the stage keydown
+  handler that would have swallowed arrow-key nav from the button.
+  Pure predicates extracted to `image-viewer/gestures.ts`
+  (`isEnlargedScale`, `shouldDismissDrag`, `pointInRect`) + 6 new node
+  tests (50/50 pass). Verified at 360x800/390x844/430x932/1440x900:
+  backdrop tap closes, image tap stays, drags dismiss any direction,
+  small drags spring back, × visibility tracks zoom both directions,
+  pinch release never dismisses, prev/next don't close, Esc closes.

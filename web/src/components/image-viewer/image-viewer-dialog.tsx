@@ -11,6 +11,15 @@ import {
 } from "react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
+import {
+  isDoubleTapCandidate,
+  type TapPoint,
+} from "./double-tap";
+import {
+  isEnlargedScale,
+  pointInRect,
+  shouldDismissDrag,
+} from "./gestures";
 
 export interface ViewerItem {
   /** Full-resolution path under /public — loaded only while open. */
@@ -31,11 +40,10 @@ interface View {
 const FIT: View = { scale: 1, x: 0, y: 0 };
 const DOUBLE_TAP_ZOOM = 2;
 const MAX_ZOOM_CAP = 3;
-const DISMISS_THRESHOLD = 90;
-const TAP_SLOP = 12;
+// Measured release-to-release: real thumbs commonly land a double-tap
+// 350–450ms apart, so 300ms is too tight for reliable recognition.
+const TAP_SLOP = 14;
 const TAP_TIME = 700;
-const DOUBLE_TAP_MS = 300;
-const DOUBLE_TAP_DIST = 40;
 
 const clamp = (v: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, v));
@@ -56,6 +64,10 @@ interface PanGesture {
   x0: number;
   y0: number;
   moved: boolean;
+  /** Press began on the image — only then can a fit-scale drag dismiss. */
+  onImage: boolean;
+  /** Continues a pinch with one finger — must never dismiss. */
+  fromPinch: boolean;
 }
 
 interface PinchGesture {
@@ -102,13 +114,18 @@ function ViewerStage({
     "loading",
   );
   const [view, setView] = useState<View>(FIT);
-  const [dragY, setDragY] = useState(0);
+  const [drag, setDrag] = useState({ x: 0, y: 0 });
   const [settling, setSettling] = useState(false);
+
+  const imageBoxRef = useRef<HTMLDivElement>(null);
 
   const pointersRef = useRef(new Map<number, PointerInfo>());
   const panRef = useRef<PanGesture | null>(null);
   const pinchRef = useRef<PinchGesture | null>(null);
-  const lastTapRef = useRef<{ t: number; x: number; y: number } | null>(null);
+  const lastTapRef = useRef<TapPoint | null>(null);
+  /** Pointer id of a press that may complete a double-tap on release. */
+  const pendingDoubleTapRef = useRef<number | null>(null);
+  const lastPointerKindRef = useRef("");
   const suppressTapRef = useRef(false);
   const zoomAtRef = useRef<(scale: number, fx?: number, fy?: number) => void>(
     () => {},
@@ -119,6 +136,15 @@ function ViewerStage({
   const reduceMotion =
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Derived straight from the live scale — the × control appears exactly
+  // while the image is enlarged and disappears at fit, with a small
+  // tolerance so pinch float noise can't flicker it.
+  const isEnlarged = isEnlargedScale(view.scale);
+
+  /** Hit-test against the displayed (transformed) image bounds. */
+  const pointOverImage = (x: number, y: number) =>
+    pointInRect(x, y, imageBoxRef.current?.getBoundingClientRect());
 
   const maxZoom =
     natural && fit
@@ -150,8 +176,8 @@ function ViewerStage({
     }
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const cx = vw / 2 + view.x;
-    const cy = vh / 2 + view.y + dragY;
+    const cx = vw / 2 + view.x + drag.x;
+    const cy = vh / 2 + view.y + drag.y;
     const px = fx !== undefined ? (fx - cx) / view.scale : 0;
     const py = fy !== undefined ? (fy - cy) / view.scale : 0;
     const ncx = fx !== undefined ? fx - px * s : vw / 2;
@@ -160,9 +186,9 @@ function ViewerStage({
   };
 
   const toggleZoom = (fx?: number, fy?: number) => {
-    if (view.scale > 1.01) {
+    if (isEnlargedScale(view.scale)) {
       applyView(FIT);
-      setDragY(0);
+      setDrag({ x: 0, y: 0 });
     } else {
       zoomAt(Math.min(DOUBLE_TAP_ZOOM, maxZoom), fx, fy);
     }
@@ -239,6 +265,10 @@ function ViewerStage({
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    // Presses that start on a control (e.g. the × button inside the stage)
+    // must not begin a gesture or steal pointer capture.
+    if ((e.target as HTMLElement).closest("button, a")) return;
+    lastPointerKindRef.current = e.pointerType;
     try {
       stageRef.current?.setPointerCapture?.(e.pointerId);
     } catch {
@@ -249,6 +279,23 @@ function ViewerStage({
       y: e.clientY,
       t: performance.now(),
     });
+    // A quick second press near the previous tap may be a double-tap —
+    // decided now (finger-off → finger-down gap) but only fired if this
+    // press also ends as a clean tap.
+    pendingDoubleTapRef.current = null;
+    if (pointersRef.current.size === 1) {
+      if (
+        e.pointerType === "touch" &&
+        isDoubleTapCandidate(
+          lastTapRef.current,
+          performance.now(),
+          e.clientX,
+          e.clientY,
+        )
+      ) {
+        pendingDoubleTapRef.current = e.pointerId;
+      }
+    }
     if (pointersRef.current.size === 2) {
       const [a, b] = [...pointersRef.current.values()];
       pinchRef.current = {
@@ -261,7 +308,8 @@ function ViewerStage({
       };
       panRef.current = null;
       lastTapRef.current = null;
-      setDragY(0);
+      pendingDoubleTapRef.current = null;
+      setDrag({ x: 0, y: 0 });
     } else if (pointersRef.current.size === 1) {
       panRef.current = {
         id: e.pointerId,
@@ -273,6 +321,8 @@ function ViewerStage({
         x0: view.x,
         y0: view.y,
         moved: false,
+        onImage: pointOverImage(e.clientX, e.clientY),
+        fromPinch: false,
       };
     }
   };
@@ -309,17 +359,23 @@ function ViewerStage({
       Math.hypot(e.clientX - pan.downX, e.clientY - pan.downY) > TAP_SLOP
     ) {
       pan.moved = true;
+      // A tap that turned into a drag must not pair with a later tap
+      // as a double-tap.
+      lastTapRef.current = null;
+      pendingDoubleTapRef.current = null;
     }
-    if (view.scale > 1.01) {
+    if (isEnlargedScale(view.scale)) {
       // Zoomed: one finger pans the image.
       applyView({
         scale: view.scale,
         x: pan.x0 + dx,
         y: pan.y0 + dy,
       });
-    } else {
-      // At fit: track a vertical drag as a dismiss gesture.
-      setDragY(clamp(dy, -60, 320));
+    } else if (pan.moved && pan.onImage && !pan.fromPinch) {
+      // At fit: a deliberate drag that started on the image is the
+      // dismiss gesture — any direction. Dragging the backdrop or the
+      // finger continuing a pinch does nothing.
+      setDrag({ x: dx, y: dy });
     }
   };
 
@@ -343,6 +399,8 @@ function ViewerStage({
             x0: view.x,
             y0: view.y,
             moved: true,
+            onImage: pointOverImage(p.x, p.y),
+            fromPinch: true,
           };
         }
       }
@@ -354,24 +412,26 @@ function ViewerStage({
     panRef.current = null;
 
     const dist = Math.hypot(e.clientX - pan.downX, e.clientY - pan.downY);
-    const dxTotal = e.clientX - pan.downX;
 
     if (
       !pan.moved &&
       dist < TAP_SLOP &&
       performance.now() - pan.downT < TAP_TIME
     ) {
+      // A clean tap on the dark surround (outside the image bounds) is
+      // backdrop dismissal — for both touch and mouse. Taps on the image
+      // itself fall through to the double-tap recogniser.
+      if (!pointOverImage(e.clientX, e.clientY)) {
+        onClose();
+        return;
+      }
       if (e.pointerType === "touch" && !suppressTapRef.current) {
         const now = performance.now();
-        const last = lastTapRef.current;
-        if (
-          last &&
-          now - last.t < DOUBLE_TAP_MS &&
-          Math.hypot(e.clientX - last.x, e.clientY - last.y) <
-            DOUBLE_TAP_DIST
-        ) {
-          toggleZoom(e.clientX, e.clientY);
+        if (pendingDoubleTapRef.current === e.pointerId) {
+          // Second clean tap of a recognised double-tap.
+          pendingDoubleTapRef.current = null;
           lastTapRef.current = null;
+          toggleZoom(e.clientX, e.clientY);
         } else {
           lastTapRef.current = { t: now, x: e.clientX, y: e.clientY };
         }
@@ -380,36 +440,56 @@ function ViewerStage({
       return;
     }
     suppressTapRef.current = false;
+    // Not a clean tap (drag, slow press, second finger) — it must not
+    // pair with an earlier tap as a double-tap.
+    lastTapRef.current = null;
+    pendingDoubleTapRef.current = null;
 
     if (
-      view.scale <= 1.01 &&
-      dragY > DISMISS_THRESHOLD &&
-      dragY > Math.abs(dxTotal) * 2
+      pan.onImage &&
+      !pan.fromPinch &&
+      shouldDismissDrag(view.scale, drag.x, drag.y)
     ) {
       onClose();
       return;
     }
 
-    if (dragY !== 0) {
+    if (drag.x !== 0 || drag.y !== 0) {
       // Spring the image back to centre.
       if (reduceMotion) {
-        setDragY(0);
+        setDrag({ x: 0, y: 0 });
       } else {
         setSettling(true);
-        setDragY(0);
+        setDrag({ x: 0, y: 0 });
         window.setTimeout(() => setSettling(false), 220);
       }
     }
   };
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      e.preventDefault();
-      e.stopPropagation();
+  /**
+   * pointercancel (OS gesture takeover, incoming call, etc.) must never
+   * be read as a tap — clear every gesture and pending-tap state.
+   */
+  const cancelPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const ptrs = pointersRef.current;
+    ptrs.delete(e.pointerId);
+    pinchRef.current = null;
+    panRef.current = null;
+    lastTapRef.current = null;
+    pendingDoubleTapRef.current = null;
+    if (ptrs.size === 0 && (drag.x !== 0 || drag.y !== 0)) {
+      setDrag({ x: 0, y: 0 });
     }
   };
 
   const handleDoubleClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    // Presses on controls inside the stage (the × button) are not image
+    // double-clicks.
+    if ((e.target as HTMLElement).closest("button, a")) return;
+    // Touch double-taps are handled by the pointer-tap recogniser; a
+    // browser that also synthesises dblclick for them must not toggle
+    // a second time.
+    if (lastPointerKindRef.current === "touch") return;
     toggleZoom(e.clientX, e.clientY);
   };
 
@@ -432,28 +512,28 @@ function ViewerStage({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={endPointer}
-      onPointerCancel={endPointer}
+      onPointerCancel={cancelPointer}
       onDoubleClick={handleDoubleClick}
-      onKeyDown={handleKeyDown}
       className={`absolute inset-0 touch-none select-none ${
-        view.scale > 1.01 ? "cursor-grab active:cursor-grabbing" : ""
+        isEnlarged ? "cursor-grab active:cursor-grabbing" : ""
       }`}
       style={{
-        // The whole stage drifts slightly with a downward dismiss drag.
-        transform: `translateY(${-dragY * 0.35}px)`,
+        // The whole stage drifts slightly with a dismiss drag.
+        transform: `translate(${-drag.x * 0.35}px, ${-drag.y * 0.35}px)`,
         transition:
           settling && !reduceMotion ? "transform 200ms ease-out" : undefined,
       }}
     >
       <div className="absolute inset-0 flex items-center justify-center">
         <div
+          ref={imageBoxRef}
           className="relative"
           style={{
             width: fit.w,
             height: fit.h,
-            transform: `translate(${view.x}px, ${view.y + dragY}px) scale(${
-              view.scale
-            })`,
+            transform: `translate(${view.x + drag.x}px, ${
+              view.y + drag.y
+            }px) scale(${view.scale})`,
             transition:
               settling && !reduceMotion
                 ? "transform 200ms ease-out"
@@ -481,6 +561,37 @@ function ViewerStage({
         </div>
       </div>
 
+      {/* Caption + close — lower centre, thumb-reachable. The × only
+          exists while the image is enlarged; at fit scale the image
+          itself is the dismissal surface (drag or backdrop tap). */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-3 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        {item.caption && (
+          <p className="max-w-md text-center text-[0.7rem] uppercase tracking-[0.18em] text-inverse-foreground/70">
+            {item.caption}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t("close")}
+          className={`pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-inverse-foreground/90 text-inverse-surface shadow-lg transition-[opacity,visibility] duration-200 hover:bg-inverse-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-inverse-foreground ${
+            isEnlarged ? "visible opacity-100" : "invisible opacity-0"
+          }`}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            className="h-5 w-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          >
+            <path d="M3 3l10 10M13 3L3 13" />
+          </svg>
+        </button>
+      </div>
+
       {status === "loading" && (
         <div
           className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-xs uppercase tracking-[0.24em] text-inverse-foreground/50"
@@ -497,9 +608,11 @@ function ViewerStage({
  * Shared full-screen image viewer.
  *
  * Mobile (touch): double-tap toggles ~2×, pinch zooms, one-finger drag
- * pans while zoomed, a deliberate downward swipe at fit scale dismisses.
- * Mouse: wheel zooms, drag pans, double-click toggles, arrow keys
- * navigate, Esc closes. The × control is always available.
+ * pans while zoomed, and at fit scale a deliberate drag in any
+ * direction — or a tap on the dark surround — dismisses. The × control
+ * appears only while the image is enlarged. Mouse: click the surround
+ * to dismiss, wheel zooms, drag pans, double-click toggles, arrow keys
+ * navigate, Esc closes.
  */
 export function ImageViewerDialog({
   items,
@@ -516,16 +629,17 @@ export function ImageViewerDialog({
 }) {
   const t = useTranslations("viewer");
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
 
   const item = items[index];
 
-  // Open as a modal dialog, focus the close control, restore focus on exit.
+  // Open as a modal dialog and put focus inside it. The × control is
+  // hidden at fit scale, so focus lands on the dialog itself; keyboard
+  // users still get Esc and the arrow-key navigation.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     dialog.showModal();
-    closeRef.current?.focus();
+    dialog.focus();
     return () => {
       if (dialog.open) dialog.close();
       returnFocus?.focus?.();
@@ -544,9 +658,10 @@ export function ImageViewerDialog({
       onClose={onClose}
       onKeyDown={handleKeyDown}
       aria-label={t("label")}
-      className="fixed inset-0 m-0 h-dvh w-screen max-h-none max-w-none border-0 bg-transparent p-0 text-inverse-foreground backdrop:bg-black/75 backdrop:backdrop-blur-md"
+      tabIndex={-1}
+      className="fixed inset-0 m-0 h-dvh w-screen max-h-none max-w-none border-0 bg-transparent p-0 text-inverse-foreground outline-none backdrop:bg-black/75 backdrop:backdrop-blur-md"
     >
-      {/* Gesture surface + image (remounts per image for a clean reset) */}
+      {/* Gesture surface + image + caption/close (remounts per image) */}
       <ViewerStage
         key={index}
         item={item}
@@ -554,34 +669,6 @@ export function ImageViewerDialog({
         index={index}
         onClose={onClose}
       />
-
-      {/* Caption + close — lower centre, thumb-reachable */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-3 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        {item.caption && (
-          <p className="max-w-md text-center text-[0.7rem] uppercase tracking-[0.18em] text-inverse-foreground/70">
-            {item.caption}
-          </p>
-        )}
-        <button
-          ref={closeRef}
-          type="button"
-          onClick={onClose}
-          aria-label={t("close")}
-          className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-inverse-foreground/90 text-inverse-surface shadow-lg transition-colors hover:bg-inverse-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-inverse-foreground"
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 16 16"
-            className="h-5 w-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          >
-            <path d="M3 3l10 10M13 3L3 13" />
-          </svg>
-        </button>
-      </div>
 
       {/* Desktop prev/next — hidden on coarse pointers */}
       {items.length > 1 && (
