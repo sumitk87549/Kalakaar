@@ -51,3 +51,28 @@ export function pointInRect(
     y <= rect.bottom
   );
 }
+
+/**
+ * Normalised dismiss-drag progress: 0 at rest, 1 at the dismissal
+ * threshold, clamped beyond it. Direction-agnostic — any drag away
+ * from centre counts.
+ */
+export function dragDismissProgress(dx: number, dy: number): number {
+  return Math.min(1, Math.hypot(dx, dy) / DISMISS_THRESHOLD_PX);
+}
+
+/** Smoothstep easing so the blur responds gently at first, fully at threshold. */
+export function easedDragProgress(progress: number): number {
+  const p = Math.min(1, Math.max(0, progress));
+  return p * p * (3 - 2 * p);
+}
+
+/** Backdrop blur radius (px) for a given eased drag progress. */
+export function backdropBlurForProgress(
+  easedProgress: number,
+  maxBlur = 12,
+): number {
+  const e = Math.min(1, Math.max(0, easedProgress));
+  // Never quite zero — a whisper of blur keeps the page from flashing.
+  return maxBlur * (1 - e) + 0.5;
+}

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { ImageViewerDialog, type ViewerItem } from "./image-viewer-dialog";
+import { lockDocumentScroll, releaseScrollLock } from "./scroll-lock";
 
 interface ViewerSession {
   items: ViewerItem[];
@@ -48,35 +49,8 @@ export function useImageViewer(): ImageViewerContextValue {
 function useScrollLock(active: boolean) {
   useEffect(() => {
     if (!active) return;
-    const body = document.body;
-    const html = document.documentElement;
-    const scrollY = window.scrollY;
-    const previous = {
-      position: body.style.position,
-      top: body.style.top,
-      left: body.style.left,
-      right: body.style.right,
-      width: body.style.width,
-      overflow: body.style.overflow,
-      scrollBehavior: html.style.scrollBehavior,
-    };
-    body.style.position = "fixed";
-    body.style.top = `-${scrollY}px`;
-    body.style.left = "0";
-    body.style.right = "0";
-    body.style.width = "100%";
-    body.style.overflow = "hidden";
-    html.style.scrollBehavior = "auto";
-    return () => {
-      body.style.position = previous.position;
-      body.style.top = previous.top;
-      body.style.left = previous.left;
-      body.style.right = previous.right;
-      body.style.width = previous.width;
-      body.style.overflow = previous.overflow;
-      html.style.scrollBehavior = previous.scrollBehavior;
-      window.scrollTo(0, scrollY);
-    };
+    const snapshot = lockDocumentScroll();
+    return () => releaseScrollLock(snapshot);
   }, [active]);
 }
 

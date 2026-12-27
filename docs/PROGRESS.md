@@ -3014,3 +3014,29 @@ Re-verified the shipped shell (no code changes required):
   backdrop tap closes, image tap stays, drags dismiss any direction,
   small drags spring back, × visibility tracks zoom both directions,
   pinch release never dismisses, prev/next don't close, Esc closes.
+- **Viewer scroll-jump fix + drag-responsive backdrop:** root causes
+  found and fixed — (1) `scroll-behavior: smooth` on <html> re-armed
+  before `window.scrollTo`, animating the restore top→bottom; now
+  `behavior:"instant"` while inline `auto` still holds. (2) residual
+  ~8px/cycle drift was Chrome scroll anchoring firing on the
+  lock/unlock layout pass; `overflow-anchor:none` held on body+html
+  through release and restored 300ms later (module-held originals so
+  rapid reopen can't snapshot "none"). (3) `body{width:100%}` on the
+  fixed body resolved against full viewport incl. scrollbar → now
+  pinned to `documentElement.clientWidth`; `scrollbar-gutter:stable`
+  keeps the gutter reserved; `returnFocus.focus({preventScroll:true})`.
+  Scroll lock extracted to testable `image-viewer/scroll-lock.ts`
+  (+5 node tests, 58/58 pass). Verified: 4 open/close cycles restore
+  scrollY exactly (1094→1094→1094→1094), all close paths.
+- **Drag-responsive backdrop + exit animation:** dialog's
+  `backdrop:bg-black/75 backdrop-blur-md` replaced by an in-stage
+  overlay div whose `backdrop-filter`/background track eased drag
+  progress (12.5px→0.5px blur, alpha 0.75→0.6, smoothstep); counter-
+  translated so stage drift doesn't move it; transitions only while
+  settling/closing so it tracks the finger 1:1. All close paths now
+  funnel through `requestClose()` → 200ms fade (stage+overlay+caption+
+  nav buttons) → unmount; Esc uses `onCancel` preventDefault for the
+  same animation; `prefers-reduced-motion` skips it; gestures ignored
+  while closing. Verified: blur 12.5→6.7→0.5px mid-drag, restores
+  12.5px on cancelled drag; pinch/dbltap/pan/dismiss/×/Esc regressions
+  all pass at 390x844.

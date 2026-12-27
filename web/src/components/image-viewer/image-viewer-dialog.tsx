@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -16,6 +17,9 @@ import {
   type TapPoint,
 } from "./double-tap";
 import {
+  backdropBlurForProgress,
+  dragDismissProgress,
+  easedDragProgress,
   isEnlargedScale,
   pointInRect,
   shouldDismissDrag,
@@ -98,11 +102,14 @@ function ViewerStage({
   item,
   items,
   index,
+  closing,
   onClose,
 }: {
   item: ViewerItem;
   items: ViewerItem[];
   index: number;
+  /** Exit animation in progress — gestures are ignored, content fades. */
+  closing: boolean;
   onClose: () => void;
 }) {
   const t = useTranslations("viewer");
@@ -141,6 +148,14 @@ function ViewerStage({
   // while the image is enlarged and disappears at fit, with a small
   // tolerance so pinch float noise can't flicker it.
   const isEnlarged = isEnlargedScale(view.scale);
+
+  // Dismiss-drag progress drives the backdrop blur: 0 at rest, 1 at the
+  // dismissal threshold. Only fit-scale image drags produce a non-zero
+  // `drag`, so pinch/pan never affect the backdrop.
+  const dragProgress = easedDragProgress(
+    dragDismissProgress(drag.x, drag.y),
+  );
+  const backdropBlur = backdropBlurForProgress(dragProgress);
 
   /** Hit-test against the displayed (transformed) image bounds. */
   const pointOverImage = (x: number, y: number) =>
@@ -264,6 +279,7 @@ function ViewerStage({
   // ——— gestures ———
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (closing) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     // Presses that start on a control (e.g. the × button inside the stage)
     // must not begin a gesture or steal pointer capture.
@@ -518,12 +534,35 @@ function ViewerStage({
         isEnlarged ? "cursor-grab active:cursor-grabbing" : ""
       }`}
       style={{
-        // The whole stage drifts slightly with a dismiss drag.
+        // The whole stage drifts slightly with a dismiss drag, and fades
+        // out as one piece during the close transition.
         transform: `translate(${-drag.x * 0.35}px, ${-drag.y * 0.35}px)`,
-        transition:
-          settling && !reduceMotion ? "transform 200ms ease-out" : undefined,
+        opacity: closing ? 0 : 1,
+        transition: closing
+          ? "opacity 200ms ease, transform 200ms ease"
+          : settling && !reduceMotion
+            ? "transform 200ms ease-out"
+            : undefined,
       }}
     >
+      {/* Backdrop: dim + blur that clears progressively with the dismiss
+          drag. Counter-translated so the stage drift doesn't move it.
+          `backdrop-filter` transitions only while settling/closing so it
+          tracks the finger 1:1 during the drag itself. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundColor: `rgb(0 0 0 / ${0.75 - 0.15 * dragProgress})`,
+          backdropFilter: `blur(${backdropBlur}px)`,
+          WebkitBackdropFilter: `blur(${backdropBlur}px)`,
+          transform: `translate(${drag.x * 0.35}px, ${drag.y * 0.35}px)`,
+          opacity: closing ? 0 : 1,
+          transition: closing || settling
+            ? "opacity 200ms ease, backdrop-filter 200ms ease, background-color 200ms ease"
+            : "opacity 200ms ease",
+        }}
+      />
       <div className="absolute inset-0 flex items-center justify-center">
         <div
           ref={imageBoxRef}
@@ -564,7 +603,14 @@ function ViewerStage({
       {/* Caption + close — lower centre, thumb-reachable. The × only
           exists while the image is enlarged; at fit scale the image
           itself is the dismissal surface (drag or backdrop tap). */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-3 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-3 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+        style={{
+          // Caption fades with the clearing backdrop during a dismiss drag.
+          opacity: closing ? 0 : 1 - dragProgress * 0.9,
+          transition: closing || settling ? "opacity 200ms ease" : undefined,
+        }}
+      >
         {item.caption && (
           <p className="max-w-md text-center text-[0.7rem] uppercase tracking-[0.18em] text-inverse-foreground/70">
             {item.caption}
@@ -629,8 +675,32 @@ export function ImageViewerDialog({
 }) {
   const t = useTranslations("viewer");
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [closing, setClosing] = useState(false);
 
   const item = items[index];
+
+  const reduceMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /**
+   * Every close path (drag dismiss, backdrop tap, ×, Esc) funnels here:
+   * play the exit fade, then really unmount via `onClose`. Reduced
+   * motion skips the animation entirely.
+   */
+  const requestClose = useCallback(() => {
+    setClosing(true);
+  }, []);
+
+  useEffect(() => {
+    if (!closing) return;
+    if (reduceMotion) {
+      onClose();
+      return;
+    }
+    const id = window.setTimeout(onClose, 200);
+    return () => window.clearTimeout(id);
+  }, [closing, onClose, reduceMotion]);
 
   // Open as a modal dialog and put focus inside it. The × control is
   // hidden at fit scale, so focus lands on the dialog itself; keyboard
@@ -642,7 +712,10 @@ export function ImageViewerDialog({
     dialog.focus();
     return () => {
       if (dialog.open) dialog.close();
-      returnFocus?.focus?.();
+      // preventScroll: the scroll lock has already restored the exact
+      // offset — focus must never nudge the page (scrollIntoView would
+      // even animate under the site's smooth scroll-behavior).
+      returnFocus?.focus?.({ preventScroll: true });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -656,18 +729,26 @@ export function ImageViewerDialog({
     <dialog
       ref={dialogRef}
       onClose={onClose}
+      onCancel={(e) => {
+        // Take over Esc so it gets the same fade-out as every other
+        // close path instead of the browser's instant dialog close.
+        e.preventDefault();
+        requestClose();
+      }}
       onKeyDown={handleKeyDown}
       aria-label={t("label")}
       tabIndex={-1}
-      className="fixed inset-0 m-0 h-dvh w-screen max-h-none max-w-none border-0 bg-transparent p-0 text-inverse-foreground outline-none backdrop:bg-black/75 backdrop:backdrop-blur-md"
+      className="fixed inset-0 m-0 h-dvh w-screen max-h-none max-w-none border-0 bg-transparent p-0 text-inverse-foreground outline-none backdrop:bg-transparent"
     >
-      {/* Gesture surface + image + caption/close (remounts per image) */}
+      {/* Gesture surface + backdrop + image + caption/close (remounts
+          per image for a clean reset) */}
       <ViewerStage
         key={index}
         item={item}
         items={items}
         index={index}
-        onClose={onClose}
+        closing={closing}
+        onClose={requestClose}
       />
 
       {/* Desktop prev/next — hidden on coarse pointers */}
@@ -677,7 +758,7 @@ export function ImageViewerDialog({
             type="button"
             onClick={() => onNavigate(index - 1)}
             aria-label={t("previous")}
-            className="absolute left-4 top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-inverse-foreground/15 text-inverse-foreground backdrop-blur-sm transition-colors hover:bg-inverse-foreground/30 focus-visible:outline-2 focus-visible:outline-inverse-foreground [@media(pointer:fine)]:flex"
+            className={`absolute left-4 top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-inverse-foreground/15 text-inverse-foreground backdrop-blur-sm transition-all duration-200 hover:bg-inverse-foreground/30 focus-visible:outline-2 focus-visible:outline-inverse-foreground [@media(pointer:fine)]:flex ${closing ? "pointer-events-none opacity-0" : "opacity-100"}`}
           >
             <svg
               aria-hidden="true"
@@ -696,7 +777,7 @@ export function ImageViewerDialog({
             type="button"
             onClick={() => onNavigate(index + 1)}
             aria-label={t("next")}
-            className="absolute right-4 top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-inverse-foreground/15 text-inverse-foreground backdrop-blur-sm transition-colors hover:bg-inverse-foreground/30 focus-visible:outline-2 focus-visible:outline-inverse-foreground [@media(pointer:fine)]:flex"
+            className={`absolute right-4 top-1/2 z-10 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-inverse-foreground/15 text-inverse-foreground backdrop-blur-sm transition-all duration-200 hover:bg-inverse-foreground/30 focus-visible:outline-2 focus-visible:outline-inverse-foreground [@media(pointer:fine)]:flex ${closing ? "pointer-events-none opacity-0" : "opacity-100"}`}
           >
             <svg
               aria-hidden="true"
